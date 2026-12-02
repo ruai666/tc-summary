@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>构件筛选汇总 · Trimble Connect</title>
+<meta name="description" content="按属性筛选 IFC 构件，按类型/楼层/材质汇总长度与重量，并导出 Excel。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231F3864'/%3E%3Cpath d='M9 21V12l7-4 7 4v9l-7 4z' fill='none' stroke='%23fff' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="app" id="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32"><path d="M16 4 28 11v10L16 28 4 21V11z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M4 11l12 7 12-7M16 18v10" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="brand-text">
+        <strong>构件筛选汇总</strong>
+        <small id="brandSub">IFC 属性筛选 · 长度重量汇总</small>
+      </span>
+    </div>
+
+    <div class="topbar-mid">
+      <span class="mode-badge" id="modeBadge" data-mode="local">
+        <span class="dot"></span><span id="modeText">本地演示模式</span>
+      </span>
+      <span class="file-pill" id="filePill" hidden>
+        <svg viewBox="0 0 16 16" class="ico"><path d="M4 1.5h5L13 5.5v9H4z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M9 1.5v4h4" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
+        <span id="fileName">未载入文件</span>
+      </span>
+    </div>
+
+    <div class="topbar-actions">
+      <button class="btn connect-btn" id="btnConnect" hidden title="读取 Trimble Connect 3D 视图中当前选中的构件">
+        <svg viewBox="0 0 16 16" class="ico"><path d="M8 2.5 13 5v6l-5 2.5L3 11V5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M3 5l5 2.7L13 5M8 7.7V13" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>
+        Connect 选择
+        <span class="count-badge" id="connectCount">0</span>
+      </button>
+      <button class="btn ghost" id="btnColumns" title="选择要显示与筛选的属性">
+        <svg viewBox="0 0 16 16" class="ico"><path d="M2 3h12M2 8h12M2 13h12" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 1.5v3M8.5 6.5v3M5.5 11.5v3" stroke="currentColor" stroke-width="1.6"/></svg>
+        属性列
+      </button>
+      <button class="btn ghost" id="btnExportCsv" title="导出当前汇总为 CSV">CSV</button>
+      <button class="btn primary" id="btnExport">
+        <svg viewBox="0 0 16 16" class="ico"><path d="M8 2v8m0 0L4.8 6.8M8 10l3.2-3.2M3 12.5h10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        导出 Excel
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace">
+
+    <!-- ---------------------------------------------------------- sidebar -->
+    <aside class="sidebar">
+      <section class="card file-card">
+        <div class="drop" id="dropZone" tabindex="0" role="button" aria-label="选择或拖入 IFC 文件">
+          <span class="drop-icon">
+            <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L8 8m4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </span>
+          <div class="drop-title">拖入 IFC 文件</div>
+          <div class="drop-sub">或点击选择 · IFC2x3 / IFC4</div>
+          <input type="file" id="fileInput" accept=".ifc,.ifcxml,.IFC" hidden>
+        </div>
+        <div class="drop-alt">
+          <button class="link" id="btnDemo">载入演示模型</button>
+          <span class="sep">·</span>
+          <button class="link" id="btnPick">选择文件</button>
+        </div>
+      </section>
+
+      <section class="card meta-card" id="metaCard" hidden>
+        <div class="meta-head">
+          <div class="meta-name" id="metaName">—</div>
+          <div class="meta-sub" id="metaSub">—</div>
+        </div>
+        <dl class="meta-grid">
+          <div><dt>构件</dt><dd id="metaElements">0</dd></div>
+          <div><dt>属性</dt><dd id="metaKeys">0</dd></div>
+          <div><dt>楼层</dt><dd id="metaStoreys">0</dd></div>
+          <div><dt>类型</dt><dd id="metaTypes">0</dd></div>
+        </dl>
+      </section>
+
+      <section class="card facets-card">
+        <div class="card-head">
+          <h3>快速筛选</h3>
+          <button class="link subtle" id="btnResetFilters">重置</button>
+        </div>
+        <div id="facets" class="facets">
+          <p class="hint">载入模型后，这里会按类别 / 类型 / 楼层 / 材质列出可选值。</p>
+        </div>
+      </section>
+
+      <section class="card length-card">
+        <div class="card-head">
+          <h3>长度范围</h3>
+          <span class="unit-tag" id="lengthUnitTag">m</span>
+        </div>
+        <div class="range-row">
+          <input type="number" id="lenMin" class="num-input" placeholder="最小" step="0.01" min="0">
+          <span class="dash">—</span>
+          <input type="number" id="lenMax" class="num-input" placeholder="最大" step="0.01" min="0">
+          <span class="range-unit">m</span>
+        </div>
+        <div class="preset-row" id="lengthPresets">
+          <button class="mini" data-min="" data-max="">全部</button>
+          <button class="mini" data-min="" data-max="3">≤ 3 m</button>
+          <button class="mini" data-min="3" data-max="6">3–6 m</button>
+          <button class="mini" data-min="6" data-max="">≥ 6 m</button>
+        </div>
+      </section>
+
+      <section class="card cond-card">
+        <div class="card-head">
+          <h3>属性条件</h3>
+          <button class="mini add" id="btnAddCondition">+ 添加</button>
+        </div>
+        <div id="conditionList" class="conditions">
+          <p class="hint">可按任意属性（含自定义 Pset）做条件筛选，例如「施工区域 = A区」。</p>
+        </div>
+      </section>
+    </aside>
+
+    <!-- ----------------------------------------------------------- center -->
+    <section class="center">
+
+      <div class="source-banner" id="sourceBanner" hidden>
+        <span class="sb-dot" aria-hidden="true"></span>
+        <span class="sb-text" id="sourceText">来自 Trimble Connect 当前选择</span>
+        <label class="switch" title="视口选择变化时自动刷新列表">
+          <input type="checkbox" id="followToggle" checked>
+          <span class="switch-track"><span class="switch-knob"></span></span>
+          <span class="switch-label">跟随视口</span>
+        </label>
+        <span class="sb-spacer"></span>
+        <button class="link" id="btnRefreshSelection">刷新</button>
+        <button class="link" id="btnBackToFile">返回文件</button>
+      </div>
+
+      <div class="kpis" id="kpis">
+        <div class="kpi">
+          <div class="kpi-label">构件数</div>
+          <div class="kpi-value" id="kpiCount">—</div>
+          <div class="kpi-foot" id="kpiCountFoot">&nbsp;</div>
+        </div>
+        <div class="kpi accent">
+          <div class="kpi-label">总长度</div>
+          <div class="kpi-value" id="kpiLength">—</div>
+          <div class="kpi-foot" id="kpiLengthFoot">&nbsp;</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">总重量</div>
+          <div class="kpi-value" id="kpiWeight">—</div>
+          <div class="kpi-foot" id="kpiWeightFoot">&nbsp;</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">类型 / 已选</div>
+          <div class="kpi-value" id="kpiTypes">—</div>
+          <div class="kpi-foot" id="kpiTypesFoot">&nbsp;</div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="search">
+          <svg viewBox="0 0 16 16" class="ico"><circle cx="7" cy="7" r="4.4" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="m10.4 10.4 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          <input id="search" type="search" placeholder="搜索构件编号 / 名称 / 类型" autocomplete="off">
+          <kbd>Ctrl K</kbd>
+        </div>
+        <div class="toolbar-spacer"></div>
+        <span class="result-count" id="resultCount"></span>
+        <button class="btn ghost sm" id="btnOnlySelected" aria-pressed="false" title="只显示已勾选的构件">只看已选</button>
+        <button class="btn ghost sm" id="btnPickList" title="粘贴编号清单，定向选取构件">按清单选取</button>
+        <button class="btn ghost sm" id="btnSelectPage">全选本页</button>
+        <button class="btn ghost sm" id="btnClearSelection" hidden>清空选择</button>
+      </div>
+
+      <div class="active-filters" id="activeFilters" hidden></div>
+
+      <div class="table-card">
+        <div class="table-scroll" id="tableScroll">
+          <table class="grid" id="grid">
+            <thead id="gridHead"></thead>
+            <tbody id="gridBody"></tbody>
+          </table>
+          <div class="empty" id="emptyState">
+            <div class="empty-art" aria-hidden="true">
+              <svg viewBox="0 0 120 90"><rect x="18" y="16" width="84" height="58" rx="6" fill="#fff" stroke="#D6DEE9"/><path d="M18 30h84" stroke="#D6DEE9"/><rect x="28" y="40" width="40" height="5" rx="2.5" fill="#E3E9F2"/><rect x="28" y="52" width="58" height="5" rx="2.5" fill="#EDF1F7"/><rect x="28" y="64" width="30" height="5" rx="2.5" fill="#EDF1F7"/><circle cx="27" cy="23" r="2.4" fill="#C7D2E2"/><circle cx="35" cy="23" r="2.4" fill="#C7D2E2"/></svg>
+            </div>
+            <h3>还没有可汇总的构件</h3>
+            <p>把 IFC 文件拖到左侧，或先载入演示模型看看效果。</p>
+            <button class="btn primary sm" id="btnEmptyDemo">载入演示模型</button>
+          </div>
+        </div>
+        <div class="table-foot">
+          <span id="footRange">—</span>
+          <span class="foot-spacer"></span>
+          <label class="page-size">每页
+            <select id="pageSize">
+              <option value="100">100</option>
+              <option value="200" selected>200</option>
+              <option value="500">500</option>
+            </select>
+          </label>
+          <button class="btn icon" id="btnPrev" title="上一页">‹</button>
+          <span id="pageInfo" class="page-info">1 / 1</span>
+          <button class="btn icon" id="btnNext" title="下一页">›</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------------------------------------------------------- summary -->
+    <aside class="summary">
+      <section class="card summary-card">
+        <div class="card-head">
+          <h3>汇总</h3>
+          <span class="badge" id="summaryBadge">按 类型</span>
+        </div>
+
+        <div class="field">
+          <label class="field-label">分组字段 <span class="hint-inline">可多选，最多 3 个</span></label>
+          <div class="chip-row" id="groupChips"></div>
+        </div>
+
+        <div class="field">
+          <label class="field-label">统计度量</label>
+          <div class="chip-row" id="measureChips"></div>
+        </div>
+
+        <div class="sum-scroll" id="sumScroll">
+          <table class="sum-table" id="sumTable"></table>
+        </div>
+        <p class="hint sum-hint">点击汇总行可下钻筛选；合计行始终按当前筛选结果计算。</p>
+      </section>
+
+      <section class="card export-card">
+        <div class="card-head"><h3>导出</h3></div>
+
+        <div class="field">
+          <label class="field-label" for="exportScope">导出范围</label>
+          <select id="exportScope" class="select">
+            <option value="filtered">当前筛选结果</option>
+            <option value="selected">已选构件</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="exportWhat">内容</label>
+          <select id="exportWhat" class="select">
+            <option value="both">汇总 + 明细 + 筛选说明</option>
+            <option value="summary">仅汇总</option>
+            <option value="detail">仅明细</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="exportName">文件名</label>
+          <input type="text" id="exportName" class="text-input" placeholder="构件汇总">
+        </div>
+
+        <button class="btn primary block" id="btnExportFull">
+          <svg viewBox="0 0 16 16" class="ico"><path d="M8 2v8m0 0L4.8 6.8M8 10l3.2-3.2M3 12.5h10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          导出 Excel
+        </button>
+        <button class="btn ghost block" id="btnExportCsv2">导出 CSV（汇总）</button>
+
+        <div class="export-meta" id="exportMeta"></div>
+      </section>
+    </aside>
+  </main>
+</div>
+
+<!-- ---------------------------------------------------------------- overlay -->
+<div class="overlay" id="overlay" hidden>
+  <div class="overlay-card">
+    <div class="spinner" aria-hidden="true"></div>
+    <div class="overlay-title" id="overlayTitle">正在解析模型…</div>
+    <div class="overlay-sub" id="overlaySub">读取 IFC 实体与属性集</div>
+    <div class="progress"><div class="progress-bar" id="progressBar"></div></div>
+  </div>
+</div>
+
+<!-- ------------------------------------------------------------------ modal -->
+<div class="modal" id="modal" hidden>
+  <div class="modal-backdrop" data-close="1"></div>
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <header class="modal-head">
+      <h2 id="modalTitle">属性列</h2>
+      <button class="btn icon" data-close="1" aria-label="关闭">✕</button>
+    </header>
+    <div class="modal-body" id="modalBody"></div>
+    <footer class="modal-foot">
+      <button class="btn ghost" data-close="1">取消</button>
+      <button class="btn primary" id="modalApply">应用</button>
+    </footer>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="js/ifc.js"></script>
+<script src="js/xlsx.js"></script>
+<script src="samples/demo-model.js"></script>
+<script src="js/app.js"></script>
+<script src="js/tc-bridge.js"></script>
+</body>
+</html>
