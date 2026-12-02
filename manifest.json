@@ -1,8 +1,8 @@
 {
   "title": "构件筛选汇总",
   "description": "按 IFC 构件属性筛选，按类型 / 楼层 / 材质 / 施工区域汇总长度与重量，一键导出 Excel（汇总 + 明细 + 筛选说明）。",
-  "url": "https://github.com/ruai666/tc-summary.git/index.html",
-  "icon": "https://github.com/ruai666/tc-summary.git/icon.svg",
+  "url": "https://ruai666.github.io/tc-summary/index.html",
+  "icon": "https://ruai666.github.io/tc-summary/icon.svg",
   "extensionType": ["3dviewer"],
   "configCommand": "summary_columns"
 }
